@@ -1,18 +1,21 @@
-import { Component, signal, inject, effect } from '@angular/core';
+import { Component, signal, inject, effect, ElementRef, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ChatService } from './chat.service';
+import { ChatService, ChatMessage } from './chat.service';
 import { Sidebar } from './sidebar/sidebar';
 import { ChatHistoryService } from './chat-history.service';
+import { MarkdownComponent } from 'ngx-markdown';
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, Sidebar],
+  imports: [FormsModule, Sidebar, MarkdownComponent],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
 export class App {
   private chatService = inject(ChatService);
   public historyService = inject(ChatHistoryService);
+
+  @ViewChild('chatContainer') chatContainer!: ElementRef;
 
   promptText = signal('');
   responseText = signal('');
@@ -32,8 +35,17 @@ export class App {
         this.promptText.set('');
         this.responseText.set('');
         this.clearFile();
+        this.scrollToBottom();
       }
     });
+  }
+
+  scrollToBottom() {
+    setTimeout(() => {
+      if (this.chatContainer?.nativeElement) {
+        this.chatContainer.nativeElement.scrollTop = this.chatContainer.nativeElement.scrollHeight;
+      }
+    }, 50);
   }
 
   // Captura de archivo (imágenes y PDFs)
@@ -60,60 +72,70 @@ export class App {
   }
 
   processPrompt() {
-    const currentPrompt = this.promptText().trim();
-    const fileBase64 = this.selectedFileBase64();
-    const mimeType = this.selectedMimeType();
+    const prompt = this.promptText().trim();
+    const fileBase64 = this.selectedFileBase64() || undefined;
+    const mimeType = this.selectedMimeType() || undefined;
 
-    // Permitir enviar si hay al menos texto o archivo
-    if ((!currentPrompt && !fileBase64) || this.isLoading()) return;
+    if ((!prompt && !fileBase64) || this.isLoading()) return;
 
+    // 1. Si no existe un chat activo, se crea uno nuevo
+    if (!this.historyService.activeChatId()) {
+      const title = prompt
+        ? prompt.slice(0, 25) + (prompt.length > 25 ? '...' : '')
+        : 'Consulta con archivo';
+      this.historyService.createNewChat(title);
+    }
+
+    const userQuery = prompt;
+    this.promptText.set('');
     this.isLoading.set(true);
     this.responseText.set('');
-    this.inputTokens.set(0);
-    this.outputTokens.set(0);
 
-    // Formatear texto a mostrar en el historial si lleva adjunto
-    const userMessageText = fileBase64
-      ? `📎 [Archivo: ${this.selectedFileName()}] ${currentPrompt}`
-      : currentPrompt;
-
+    // 2. Registrar el mensaje del usuario
     this.historyService.addMessageToActiveChat({
       role: 'user',
-      text: userMessageText,
+      text: userQuery || '📄 [Archivo adjunto]',
     });
 
-    this.promptText.set('');
+    this.scrollToBottom();
 
-    // Enviar a ChatService pasando el archivo
-    this.chatService
-      .streamChat(currentPrompt, fileBase64 || undefined, mimeType || undefined)
-      .subscribe({
-        next: (event) => {
-          if (event.type === 'input_tokens') {
-            this.inputTokens.set(event.count || 0);
-          } else if (event.type === 'text') {
-            this.responseText.update((prev) => prev + event.text);
-          } else if (event.type === 'usage_metadata') {
-            this.outputTokens.set(event.outputTokens || 0);
-          }
-        },
-        error: (err) => {
-          console.error('Error en transmisión:', err);
-          this.isLoading.set(false);
-          this.clearFile();
-        },
-        complete: () => {
+    // 3. Obtener historial completo para Gemini
+    const activeChat = this.historyService.activeChat();
+    const messagesHistory: ChatMessage[] = activeChat
+      ? activeChat.messages.map((m) => ({ role: m.role, text: m.text }))
+      : [{ role: 'user', text: userQuery || '📄 [Archivo adjunto]' }];
+
+    // 4. Iniciar streaming con el backend
+    this.chatService.streamChat(messagesHistory, fileBase64, mimeType).subscribe({
+      next: (event) => {
+        if (event.type === 'text' && event.text) {
+          this.responseText.update((prev) => prev + event.text);
+          this.scrollToBottom();
+        } else if (event.type === 'input_tokens' && event.count !== undefined) {
+          this.inputTokens.set(event.count);
+        } else if (event.type === 'usage_metadata' && event.outputTokens !== undefined) {
+          this.outputTokens.set(event.outputTokens);
+        }
+      },
+      error: (err) => {
+        console.error('Error procesando respuesta:', err);
+        this.isLoading.set(false);
+        this.responseText.set('');
+        this.clearFile();
+      },
+      complete: () => {
+        if (this.responseText()) {
           this.historyService.addMessageToActiveChat({
             role: 'model',
             text: this.responseText(),
-            tokens: {
-              input: this.inputTokens(),
-              output: this.outputTokens(),
-            },
           });
-          this.isLoading.set(false);
-          this.clearFile(); // Limpiar adjunto al finalizar
-        },
-      });
+        }
+
+        this.responseText.set('');
+        this.clearFile();
+        this.isLoading.set(false);
+        this.scrollToBottom();
+      },
+    });
   }
 }

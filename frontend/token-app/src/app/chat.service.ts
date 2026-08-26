@@ -1,12 +1,18 @@
 import { Injectable, NgZone } from '@angular/core';
 import { Observable } from 'rxjs';
 
+export interface ChatMessage {
+  role: 'user' | 'model';
+  text: string;
+}
+
 export interface TokenEvent {
-  type: 'input_tokens' | 'text' | 'usage_metadata';
+  type: 'input_tokens' | 'text' | 'usage_metadata' | 'error';
   count?: number;
   text?: string;
   outputTokens?: number;
   totalTokens?: number;
+  message?: string;
 }
 
 @Injectable({
@@ -17,14 +23,18 @@ export class ChatService {
 
   constructor(private ngZone: NgZone) {}
 
-  streamChat(prompt: string, fileBase64?: string, mimeType?: string): Observable<TokenEvent> {
+  streamChat(
+    messages: ChatMessage[],
+    fileBase64?: string,
+    mimeType?: string,
+  ): Observable<TokenEvent> {
     return new Observable((observer) => {
       const controller = new AbortController();
 
       fetch(this.apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, fileBase64, mimeType }),
+        body: JSON.stringify({ messages, fileBase64, mimeType }),
         signal: controller.signal,
       })
         .then((response) => {
@@ -34,7 +44,7 @@ export class ChatService {
 
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
-          let buffer = ''; // Acumula fragmentos incompletos entre lecturas
+          let buffer = '';
 
           const read = () => {
             reader
@@ -45,11 +55,8 @@ export class ChatService {
                   return;
                 }
 
-                // Concatenamos el nuevo chunk al buffer persistente
                 buffer += decoder.decode(value, { stream: true });
                 const lines = buffer.split('\n\n');
-
-                // Mantenemos el último fragmento incompleto en el buffer
                 buffer = lines.pop() || '';
 
                 lines.forEach((line) => {

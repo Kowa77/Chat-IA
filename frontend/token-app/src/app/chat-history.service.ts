@@ -1,78 +1,90 @@
-import { Injectable, signal, computed } from '@angular/core';
-import { Conversation, Message } from './chat.model';
+import { Injectable, signal, effect, computed } from '@angular/core';
+import { ChatSession, Folder } from './chat.model';
 
-@Injectable({ providedIn: 'root' })
+@Injectable({
+  providedIn: 'root',
+})
 export class ChatHistoryService {
-  conversations = signal<Conversation[]>(this.loadFromStorage());
+  private readonly CHATS_KEY = 'chat_app_chats';
+  private readonly FOLDERS_KEY = 'chat_app_folders';
+
+  chats = signal<ChatSession[]>(this.loadFromStorage(this.CHATS_KEY, []));
+  folders = signal<Folder[]>(this.loadFromStorage(this.FOLDERS_KEY, []));
   activeChatId = signal<string | null>(null);
 
-  // Chat activo actual
-  activeChat = computed(
-    () => this.conversations().find((c) => c.id === this.activeChatId()) || null,
-  );
+  // 2. Agrega esta propiedad calculada (Signal derivado)
+  activeChat = computed(() => this.chats().find((chat) => chat.id === this.activeChatId()) || null);
 
   constructor() {
-    if (this.conversations().length > 0 && !this.activeChatId()) {
-      this.activeChatId.set(this.conversations()[0].id);
-    }
+    effect(() => {
+      localStorage.setItem(this.CHATS_KEY, JSON.stringify(this.chats()));
+    });
+
+    effect(() => {
+      localStorage.setItem(this.FOLDERS_KEY, JSON.stringify(this.folders()));
+    });
   }
 
-  createNewChat(): string {
-    const newChat: Conversation = {
+  private loadFromStorage<T>(key: string, defaultValue: T): T {
+    const saved = localStorage.getItem(key);
+    return saved ? JSON.parse(saved) : defaultValue;
+  }
+
+  // --- Tus métodos habituales (createNewChat, moveChatToFolder, createFolder, etc.) ---
+  createNewChat(title: string = 'Nueva conversación') {
+    const newChat: ChatSession = {
       id: crypto.randomUUID(),
-      title: 'Nueva Conversación',
+      title,
       messages: [],
+      folderId: null,
       createdAt: new Date(),
     };
-
-    this.conversations.update((chats) => [newChat, ...chats]);
+    this.chats.update((prev) => [newChat, ...prev]);
     this.activeChatId.set(newChat.id);
-    this.saveToStorage();
-    return newChat.id;
   }
 
-  selectChat(id: string) {
-    this.activeChatId.set(id);
+  createFolder(name: string, color: string) {
+    const newFolder: Folder = {
+      id: crypto.randomUUID(),
+      name,
+      color,
+    };
+    this.folders.update((prev) => [...prev, newFolder]);
   }
 
-  deleteChat(id: string, event: Event) {
-    event.stopPropagation(); // Evita seleccionar el chat al hacer clic en eliminar
-    this.conversations.update((chats) => chats.filter((c) => c.id !== id));
-
-    if (this.activeChatId() === id) {
-      const remaining = this.conversations();
-      this.activeChatId.set(remaining.length > 0 ? remaining[0].id : null);
-    }
-    this.saveToStorage();
+  moveChatToFolder(chatId: string, folderId: string | null) {
+    this.chats.update((prev) => prev.map((c) => (c.id === chatId ? { ...c, folderId } : c)));
   }
 
-  addMessageToActiveChat(message: Message) {
-    const currentId = this.activeChatId() || this.createNewChat();
+  renameChat(chatId: string, newTitle: string) {
+    this.chats.update((prev) => prev.map((c) => (c.id === chatId ? { ...c, title: newTitle } : c)));
+  }
 
-    this.conversations.update((chats) =>
-      chats.map((chat) => {
-        if (chat.id === currentId) {
-          const updatedMessages = [...chat.messages, message];
-          // Genera un título automático basado en la primera pregunta
-          const title =
-            chat.messages.length === 0 && message.role === 'user'
-              ? message.text.slice(0, 30) + '...'
-              : chat.title;
+  addMessageToActiveChat(message: { role: 'user' | 'model'; text: string }) {
+    const activeId = this.activeChatId();
+    if (!activeId) return;
 
-          return { ...chat, title, messages: updatedMessages };
-        }
-        return chat;
-      }),
+    this.chats.update((prev) =>
+      prev.map((c) => (c.id === activeId ? { ...c, messages: [...c.messages, message] } : c)),
     );
-    this.saveToStorage();
   }
 
-  private saveToStorage() {
-    localStorage.setItem('gemini_chats', JSON.stringify(this.conversations()));
+  // Elimina un chat específico (esté o no en una carpeta)
+deleteChat(chatId: string, event?: Event) {
+  if (event) event.stopPropagation();
+  this.chats.update((prev) => prev.filter((c) => c.id !== chatId));
+  
+  if (this.activeChatId() === chatId) {
+    this.activeChatId.set(null);
   }
+}
 
-  private loadFromStorage(): Conversation[] {
-    const data = localStorage.getItem('gemini_chats');
-    return data ? JSON.parse(data) : [];
-  }
+// Elimina una carpeta y deja sus chats como "Sueltos" (null)
+deleteFolder(folderId: string, event?: Event) {
+  if (event) event.stopPropagation();
+  this.folders.update((prev) => prev.filter((f) => f.id !== folderId));
+  this.chats.update((prev) =>
+    prev.map((c) => (c.folderId === folderId ? { ...c, folderId: null } : c))
+  );
+}
 }

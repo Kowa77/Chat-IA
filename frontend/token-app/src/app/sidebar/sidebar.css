@@ -1,62 +1,139 @@
-.sidebar {
-  width: 260px;
-  background-color: #f0f4f9;
-  height: 100vh;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
+/* ==========================================================================
+   ESTILOS GENERALES DEL SIDEBAR
+   ========================================================================== */
+
+/* Tipografía y fuentes pequeñas personalizadas */
+.fs-7 {
+  font-size: 0.85rem !important;
 }
 
-.btn-new-chat {
-  background: #dde3ea;
-  border: none;
-  padding: 12px 16px;
-  border-radius: 20px;
-  font-weight: bold;
-  cursor: pointer;
-  text-align: left;
-  margin-bottom: 20px;
+/* Transición suave para todos los elementos interactivos */
+.sidebar *,
+.sidebar *::before,
+.sidebar *::after {
+  box-sizing: border-border-box;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.chat-list {
-  flex: 1;
-  overflow-y: auto;
+/* Ocultar la barra de scroll pero mantener la funcionalidad */
+.overflow-y-auto {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
 }
+
+.overflow-y-auto::-webkit-scrollbar {
+  width: 5px;
+}
+
+.overflow-y-auto::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.overflow-y-auto::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 10px;
+}
+
+/* ==========================================================================
+   FORMULARIOS E INPUTS
+   ========================================================================== */
+
+/* Quitar el contorno azul genérico al hacer foco en los inputs */
+.sidebar .form-control:focus {
+  box-shadow: none !important;
+}
+
+/* Input group personalizado */
+.sidebar .input-group {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.sidebar .input-group:focus-within {
+  box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.25);
+}
+
+/* ==========================================================================
+   DRAG AND DROP (ARRASTRAR Y SOLTAR)
+   ========================================================================== */
+
+.cursor-grab {
+  cursor: grab !important;
+}
+
+.cursor-grab:active {
+  cursor: grabbing !important;
+}
+
+.border-dashed {
+  border-style: dashed !important;
+}
+
+/* Efecto al pasar el ratón o arrastrar sobre las zonas drop */
+.folder-card,
+.dropzone-sueltos {
+  transition: all 0.2s ease-in-out;
+}
+
+.folder-card:hover,
+.dropzone-sueltos:hover {
+  border-color: #0d6efd !important;
+  background-color: #f8fafc !important;
+}
+
+/* Estilo para el elemento mientras está siendo arrastrado */
+.chat-item[draggable="true"]:active {
+  opacity: 0.5;
+  border: 1px dashed #0d6efd !important;
+}
+
+/* ==========================================================================
+   ITEMS DE CONVERSACIÓN Y TARJETAS
+   ========================================================================== */
 
 .chat-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 12px;
-  border-radius: 10px;
-  cursor: pointer;
-  margin-bottom: 4px;
+  user-select: none;
+  background-color: #ffffff;
+  border: 1px solid #e9ecef;
 }
 
 .chat-item:hover {
-  background-color: #e1e7ed;
+  background-color: #f1f5f9 !important;
 }
 
-.chat-item.active {
-  background-color: #c6dafc;
-  font-weight: 500;
+/* Estado Activo del Chat Seleccionado */
+.chat-item.bg-primary-subtle {
+  background-color: #e0e7ff !important;
+  color: #1d4ed8 !important;
+  border-color: #bfdbfe !important;
 }
 
-.chat-title {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 180px;
+/* Iconos de agarre y acciones */
+.chat-item .bi-grip-vertical {
+  opacity: 0.4;
 }
 
-.btn-delete {
-  background: none;
-  border: none;
-  cursor: pointer;
+.chat-item:hover .bi-grip-vertical {
+  opacity: 0.8;
+}
+
+/* ==========================================================================
+   BOTONES DE ACCIÓN (ELIMINAR / EDITAR)
+   ========================================================================== */
+
+.opacity-hover {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0.2s ease, color 0.15s ease;
+}
+
+/* Mostrar botones de borrar/editar únicamente al pasar el cursor */
+.chat-item:hover .opacity-hover,
+.folder-card:hover .opacity-hover {
   opacity: 0.6;
+  visibility: visible;
 }
 
-.btn-delete:hover {
-  opacity: 1;
+.opacity-hover:hover {
+  opacity: 1 !important;
+  color: #dc3545 !important; /* Rojo Bootstrap al hacer hover directo */
 }

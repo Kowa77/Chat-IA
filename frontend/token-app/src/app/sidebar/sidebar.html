@@ -1,24 +1,112 @@
-<aside class="sidebar">
-  <button class="btn-new-chat" (click)="historyService.createNewChat()">
-    ➕ Nueva conversación
+<aside class="sidebar d-flex flex-column p-3 bg-light border-end vh-100" style="width: 280px;">
+  
+  <!-- Botón Nuevo Chat -->
+  <button class="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2 mb-3 rounded-pill shadow-sm" 
+          (click)="historyService.createNewChat()">
+    <i class="bi bi-plus-lg"></i>
+    <span>Nueva conversación</span>
   </button>
 
-  <div class="chat-list">
-    @for (chat of historyService.conversations(); track chat.id) {
-      <div
-        class="chat-item"
-        [class.active]="chat.id === historyService.activeChatId()"
-        (click)="historyService.selectChat(chat.id)"
-      >
-        <span class="chat-title">💬 {{ chat.title }}</span>
-        <button
-          class="btn-delete"
-          title="Eliminar conversación"
-          (click)="historyService.deleteChat(chat.id, $event)"
-        >
-          🗑️
-        </button>
+  <!-- Input Crear Carpeta estilizado con Input Group de Bootstrap -->
+  <div class="input-group mb-3">
+    <span class="input-group-text bg-white border-end-0 text-muted rounded-start-pill">
+      <i class="bi bi-folder-plus"></i>
+    </span>
+    <input 
+      type="text" 
+      class="form-control border-start-0 border-end-0 shadow-none fs-7" 
+      placeholder="Nueva carpeta..." 
+      [ngModel]="newFolderName()" 
+      (ngModelChange)="newFolderName.set($event)"
+      (keyup.enter)="addFolder()" />
+    <button class="btn btn-outline-secondary border-start-0 rounded-end-pill" type="button" (click)="addFolder()">
+      <i class="bi bi-plus"></i>
+    </button>
+  </div>
+
+  <div class="overflow-y-auto flex-grow-1pe-1">
+    
+    <!-- Sección de Carpetas -->
+    <div class="mb-4">
+      <small class="text-uppercase fw-bold text-muted small px-1 mb-2 d-block">Carpetas</small>
+
+      <div 
+        *ngFor="let folder of historyService.folders()" 
+        class="folder-card card border-dashed mb-2 bg-white"
+        (dragover)="onDragOver($event)" 
+        (drop)="onDrop($event, folder.id)">
+        
+        <div class="card-body p-2">
+          <!-- Cabecera Carpeta -->
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <div class="d-flex align-items-center gap-2 text-truncate fw-semibold text-dark fs-7">
+              <i class="bi bi-folder-fill" [style.color]="folder.color"></i>
+              <span class="text-truncate">{{ folder.name }}</span>
+            </div>
+            <button class="btn btn-sm btn-link text-danger p-0 border-0 opacity-hover" 
+                    (click)="historyService.deleteFolder(folder.id, $event)" 
+                    title="Eliminar carpeta">
+              <i class="bi bi-trash"></i>
+            </button>
+          </div>
+
+          <!-- Chats Anidados en la Carpeta -->
+          <div class="d-flex flex-column gap-1 ps-2">
+            <div 
+              *ngFor="let chat of getChatsByFolder(folder.id)" 
+              class="chat-item d-flex align-items-center justify-content-between p-2 rounded cursor-grab"
+              [class.bg-primary-subtle]="chat.id === historyService.activeChatId()"
+              [class.text-primary]="chat.id === historyService.activeChatId()"
+              draggable="true"
+              (dragstart)="onDragStart($event, chat.id)"
+              (click)="historyService.activeChatId.set(chat.id)">
+              
+              <div class="d-flex align-items-center gap-2 text-truncate">
+                <i class="bi bi-grip-vertical text-muted"></i>
+                <span class="text-truncate fs-7">{{ chat.title }}</span>
+              </div>
+
+              <button class="btn btn-sm text-secondary p-0 border-0 opacity-hover" 
+                      (click)="historyService.deleteChat(chat.id, $event)" 
+                      title="Eliminar chat">
+                <i class="bi bi-x-lg"></i>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
-    }
+    </div>
+
+    <!-- Sección de Chats Sueltos -->
+    <div 
+      class="dropzone-sueltos p-2 rounded border border-dashed"
+      (dragover)="onDragOver($event)" 
+      (drop)="onDrop($event, null)">
+      <small class="text-uppercase fw-bold text-muted small mb-2 d-block">Sueltos</small>
+
+      <div class="d-flex flex-column gap-1">
+        <div 
+          *ngFor="let chat of getChatsByFolder(null)" 
+          class="chat-item d-flex align-items-center justify-content-between p-2 rounded bg-white border cursor-grab shadow-sm" 
+          [class.border-primary]="chat.id === historyService.activeChatId()"
+          [class.bg-primary-subtle]="chat.id === historyService.activeChatId()"
+          draggable="true"
+          (dragstart)="onDragStart($event, chat.id)"
+          (click)="historyService.activeChatId.set(chat.id)">
+          
+          <div class="d-flex align-items-center gap-2 text-truncate">
+            <i class="bi bi-chat-text text-muted"></i>
+            <span class="text-truncate fs-7">{{ chat.title }}</span>
+          </div>
+
+          <button class="btn btn-sm text-secondary p-0 border-0 opacity-hover" 
+                  (click)="historyService.deleteChat(chat.id, $event)" 
+                  title="Eliminar chat">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
   </div>
 </aside>

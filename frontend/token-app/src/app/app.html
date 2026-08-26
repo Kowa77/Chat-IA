@@ -19,8 +19,8 @@
       </div>
     </div>
 
-    <!-- Contenedor del Historial del Chat Activo -->
-    <div class="messages-container">
+    <!-- Contenedor del Historial del Chat Activo (con referencia para auto-scroll) -->
+    <div class="messages-container" #chatContainer>
       @if (historyService.activeChat(); as chat) {
         @for (msg of chat.messages; track $index) {
           <div
@@ -29,7 +29,7 @@
             [class.model]="msg.role === 'model'"
           >
             <strong>{{ msg.role === 'user' ? 'Tú:' : 'Gemini:' }}</strong>
-            <p>{{ msg.text }}</p>
+            <markdown [data]="msg.text"></markdown>
           </div>
         }
       }
@@ -38,7 +38,7 @@
       @if (isLoading() && responseText()) {
         <div class="message-bubble model streaming">
           <strong>Gemini:</strong>
-          <p>{{ responseText() }}</p>
+          <markdown [data]="responseText()"></markdown>
         </div>
       }
     </div>
@@ -74,13 +74,17 @@
           📎
         </button>
 
+        <!-- Campo de texto para la consulta -->
         <textarea
-          [(ngModel)]="promptText"
+          [ngModel]="promptText()"
+          (ngModelChange)="promptText.set($event)"
+          (keyup.enter)="!$any($event).shiftKey && processPrompt()"
           placeholder="Escribe tu consulta o adjunta una imagen/PDF..."
           [disabled]="isLoading()"
         ></textarea>
 
-        <button (click)="processPrompt()" [disabled]="isLoading()">
+        <!-- Botón de envío -->
+        <button class="btn-send" (click)="processPrompt()" [disabled]="isLoading()">
           {{ isLoading() ? 'Procesando...' : 'Enviar Consulta' }}
         </button>
       </div>
