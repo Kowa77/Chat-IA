@@ -1,0 +1,24 @@
+<aside class="sidebar">
+  <button class="btn-new-chat" (click)="historyService.createNewChat()">
+    ➕ Nueva conversación
+  </button>
+
+  <div class="chat-list">
+    @for (chat of historyService.conversations(); track chat.id) {
+      <div
+        class="chat-item"
+        [class.active]="chat.id === historyService.activeChatId()"
+        (click)="historyService.selectChat(chat.id)"
+      >
+        <span class="chat-title">💬 {{ chat.title }}</span>
+        <button
+          class="btn-delete"
+          title="Eliminar conversación"
+          (click)="historyService.deleteChat(chat.id, $event)"
+        >
+          🗑️
+        </button>
+      </div>
+    }
+  </div>
+</aside>

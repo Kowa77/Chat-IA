@@ -1,0 +1,89 @@
+<div class="layout-container">
+  <!-- Componente Barra Lateral -->
+  <app-sidebar></app-sidebar>
+
+  <main class="chat-main">
+    <!-- Panel superior de contadores -->
+    <div class="metrics-panel">
+      <div class="metric-card">
+        <span>Tokens Entrada</span>
+        <strong>{{ inputTokens() }}</strong>
+      </div>
+      <div class="metric-card">
+        <span>Tokens Salida</span>
+        <strong>{{ outputTokens() }}</strong>
+      </div>
+      <div class="metric-card">
+        <span>Total Consumido</span>
+        <strong>{{ inputTokens() + outputTokens() }}</strong>
+      </div>
+    </div>
+
+    <!-- Contenedor del Historial del Chat Activo -->
+    <div class="messages-container">
+      @if (historyService.activeChat(); as chat) {
+        @for (msg of chat.messages; track $index) {
+          <div
+            class="message-bubble"
+            [class.user]="msg.role === 'user'"
+            [class.model]="msg.role === 'model'"
+          >
+            <strong>{{ msg.role === 'user' ? 'Tú:' : 'Gemini:' }}</strong>
+            <p>{{ msg.text }}</p>
+          </div>
+        }
+      }
+
+      <!-- Respuesta en streaming activa -->
+      @if (isLoading() && responseText()) {
+        <div class="message-bubble model streaming">
+          <strong>Gemini:</strong>
+          <p>{{ responseText() }}</p>
+        </div>
+      }
+    </div>
+
+    <!-- Área de entrada con soporte multimodal -->
+    <div class="input-area">
+      <!-- Vista previa del archivo adjunto si existe -->
+      @if (selectedFileName()) {
+        <div class="file-preview">
+          <span>📄 {{ selectedFileName() }}</span>
+          <button type="button" class="btn-remove-file" (click)="clearFile()">✕</button>
+        </div>
+      }
+
+      <div class="input-controls">
+        <!-- Input nativo oculto para imágenes y PDFs -->
+        <input
+          type="file"
+          #fileInput
+          (change)="onFileSelected($event)"
+          accept="image/*,application/pdf"
+          style="display: none"
+        />
+
+        <!-- Botón de adjuntar archivo -->
+        <button
+          type="button"
+          class="btn-attach"
+          (click)="fileInput.click()"
+          [disabled]="isLoading()"
+          title="Adjuntar imagen o PDF"
+        >
+          📎
+        </button>
+
+        <textarea
+          [(ngModel)]="promptText"
+          placeholder="Escribe tu consulta o adjunta una imagen/PDF..."
+          [disabled]="isLoading()"
+        ></textarea>
+
+        <button (click)="processPrompt()" [disabled]="isLoading()">
+          {{ isLoading() ? 'Procesando...' : 'Enviar Consulta' }}
+        </button>
+      </div>
+    </div>
+  </main>
+</div>
