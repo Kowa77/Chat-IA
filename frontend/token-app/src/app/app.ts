@@ -71,71 +71,70 @@ export class App {
     this.selectedFileName.set(null);
   }
 
-  processPrompt() {
-    const prompt = this.promptText().trim();
-    const fileBase64 = this.selectedFileBase64() || undefined;
-    const mimeType = this.selectedMimeType() || undefined;
+async processPrompt() {
+  const prompt = this.promptText().trim();
+  const fileBase64 = this.selectedFileBase64() || undefined;
+  const mimeType = this.selectedMimeType() || undefined;
 
-    if ((!prompt && !fileBase64) || this.isLoading()) return;
+  if ((!prompt && !fileBase64) || this.isLoading()) return;
 
-    // 1. Si no existe un chat activo, se crea uno nuevo
-    if (!this.historyService.activeChatId()) {
-      const title = prompt
-        ? prompt.slice(0, 25) + (prompt.length > 25 ? '...' : '')
-        : 'Consulta con archivo';
-      this.historyService.createNewChat(title);
-    }
-
-    const userQuery = prompt;
-    this.promptText.set('');
-    this.isLoading.set(true);
-    this.responseText.set('');
-
-    // 2. Registrar el mensaje del usuario
-    this.historyService.addMessageToActiveChat({
-      role: 'user',
-      text: userQuery || '📄 [Archivo adjunto]',
-    });
-
-    this.scrollToBottom();
-
-    // 3. Obtener historial completo para Gemini
-    const activeChat = this.historyService.activeChat();
-    const messagesHistory: ChatMessage[] = activeChat
-      ? activeChat.messages.map((m) => ({ role: m.role, text: m.text }))
-      : [{ role: 'user', text: userQuery || '📄 [Archivo adjunto]' }];
-
-    // 4. Iniciar streaming con el backend
-    this.chatService.streamChat(messagesHistory, fileBase64, mimeType).subscribe({
-      next: (event) => {
-        if (event.type === 'text' && event.text) {
-          this.responseText.update((prev) => prev + event.text);
-          this.scrollToBottom();
-        } else if (event.type === 'input_tokens' && event.count !== undefined) {
-          this.inputTokens.set(event.count);
-        } else if (event.type === 'usage_metadata' && event.outputTokens !== undefined) {
-          this.outputTokens.set(event.outputTokens);
-        }
-      },
-      error: (err) => {
-        console.error('Error procesando respuesta:', err);
-        this.isLoading.set(false);
-        this.responseText.set('');
-        this.clearFile();
-      },
-      complete: () => {
-        if (this.responseText()) {
-          this.historyService.addMessageToActiveChat({
-            role: 'model',
-            text: this.responseText(),
-          });
-        }
-
-        this.responseText.set('');
-        this.clearFile();
-        this.isLoading.set(false);
-        this.scrollToBottom();
-      },
-    });
+  // Si no hay un chat activo, se genera uno en Firestore
+  if (!this.historyService.activeChatId()) {
+    const title = prompt
+      ? prompt.slice(0, 25) + (prompt.length > 25 ? '...' : '')
+      : 'Consulta con archivo';
+    await this.historyService.createNewChat(title);
   }
+
+  const userQuery = prompt;
+  this.promptText.set('');
+  this.isLoading.set(true);
+  this.responseText.set('');
+
+  // Persistir mensaje del usuario en Firestore
+  await this.historyService.addMessageToActiveChat({
+    role: 'user',
+    text: userQuery || '📄 [Archivo adjunto]',
+  });
+
+  this.scrollToBottom();
+
+  const activeChat = this.historyService.activeChat();
+  const messagesHistory: ChatMessage[] = activeChat
+    ? activeChat.messages.map((m) => ({ role: m.role, text: m.text }))
+    : [{ role: 'user', text: userQuery || '📄 [Archivo adjunto]' }];
+
+  this.chatService.streamChat(messagesHistory, fileBase64, mimeType).subscribe({
+    next: (event) => {
+      if (event.type === 'text' && event.text) {
+        this.responseText.update((prev) => prev + event.text);
+        this.scrollToBottom();
+      } else if (event.type === 'input_tokens' && event.count !== undefined) {
+        this.inputTokens.set(event.count);
+      } else if (event.type === 'usage_metadata' && event.outputTokens !== undefined) {
+        this.outputTokens.set(event.outputTokens);
+      }
+    },
+    error: (err) => {
+      console.error('Error procesando respuesta:', err);
+      this.isLoading.set(false);
+      this.responseText.set('');
+      this.clearFile();
+    },
+    complete: async () => {
+      if (this.responseText()) {
+        // Persistir respuesta de Gemini en Firestore
+        await this.historyService.addMessageToActiveChat({
+          role: 'model',
+          text: this.responseText(),
+        });
+      }
+
+      this.responseText.set('');
+      this.clearFile();
+      this.isLoading.set(false);
+      this.scrollToBottom();
+    },
+  });
+}
 }

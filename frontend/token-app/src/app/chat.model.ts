@@ -14,13 +14,14 @@ export interface Conversation {
 export interface Folder {
   id: string;
   name: string;
-  color: string; // Ej: '#1a73e8', '#e37400', '#188038', '#a142f4'
+  color: string;
 }
 
 export interface ChatSession {
   id: string;
   title: string;
-  folderId?: string | null; // ID de la carpeta contenedora
-  messages: Array<{ role: 'user' | 'model'; text: string }>;
+  folderId?: string | null;
+  messages: Message[];
   createdAt: Date;
+  updatedAt?: Date;
 }

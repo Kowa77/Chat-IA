@@ -1,90 +1,179 @@
-import { Injectable, signal, effect, computed } from '@angular/core';
-import { ChatSession, Folder } from './chat.model';
+import { Injectable, signal, computed } from '@angular/core';
+import { db } from './firebase.config';
+import {
+  collection,
+  doc,
+  setDoc,
+  onSnapshot,
+  updateDoc,
+  deleteDoc,
+  orderBy,
+  query,
+  Timestamp
+} from 'firebase/firestore';
+
+export interface Message {
+  role: 'user' | 'model';
+  text: string;
+  tokens?: { input?: number; output?: number };
+}
+
+export interface Folder {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export interface ChatSession {
+  id: string;
+  title: string;
+  folderId?: string | null;
+  messages: Message[];
+  createdAt: Date;
+  updatedAt?: Date;
+}
 
 @Injectable({
   providedIn: 'root',
 })
 export class ChatHistoryService {
-  private readonly CHATS_KEY = 'chat_app_chats';
-  private readonly FOLDERS_KEY = 'chat_app_folders';
-
-  chats = signal<ChatSession[]>(this.loadFromStorage(this.CHATS_KEY, []));
-  folders = signal<Folder[]>(this.loadFromStorage(this.FOLDERS_KEY, []));
+  chats = signal<ChatSession[]>([]);
+  folders = signal<Folder[]>([]);
   activeChatId = signal<string | null>(null);
 
-  // 2. Agrega esta propiedad calculada (Signal derivado)
-  activeChat = computed(() => this.chats().find((chat) => chat.id === this.activeChatId()) || null);
+  activeChat = computed(() => {
+    return this.chats().find((c) => c.id === this.activeChatId()) || null;
+  });
+
+  private chatsCollection = collection(db, 'chats');
+  private foldersCollection = collection(db, 'folders');
 
   constructor() {
-    effect(() => {
-      localStorage.setItem(this.CHATS_KEY, JSON.stringify(this.chats()));
-    });
+    this.listenToChats();
+    this.listenToFolders();
+  }
 
-    effect(() => {
-      localStorage.setItem(this.FOLDERS_KEY, JSON.stringify(this.folders()));
+  private listenToChats() {
+    const q = query(this.chatsCollection, orderBy('updatedAt', 'desc'));
+    onSnapshot(q, (snapshot) => {
+      const loadedChats: ChatSession[] = snapshot.docs.map((docSnap) => {
+        const data = docSnap.data();
+        return {
+          id: docSnap.id,
+          title: data['title'] || 'Sin título',
+          folderId: data['folderId'] || null,
+          messages: data['messages'] || [],
+          createdAt: data['createdAt'] ? data['createdAt'].toDate() : new Date(),
+          updatedAt: data['updatedAt'] ? data['updatedAt'].toDate() : new Date(),
+        };
+      });
+
+      this.chats.set(loadedChats);
+
+      if (!this.activeChatId() && loadedChats.length > 0) {
+        this.activeChatId.set(loadedChats[0].id);
+      }
     });
   }
 
-  private loadFromStorage<T>(key: string, defaultValue: T): T {
-    const saved = localStorage.getItem(key);
-    return saved ? JSON.parse(saved) : defaultValue;
+  private listenToFolders() {
+    const q = query(this.foldersCollection);
+    onSnapshot(q, (snapshot) => {
+      const loadedFolders: Folder[] = snapshot.docs.map((docSnap) => {
+        const data = docSnap.data();
+        return {
+          id: docSnap.id,
+          name: data['name'] || 'Nueva carpeta',
+          color: data['color'] || '#1a73e8',
+        };
+      });
+      this.folders.set(loadedFolders);
+    });
   }
 
-  // --- Tus métodos habituales (createNewChat, moveChatToFolder, createFolder, etc.) ---
-  createNewChat(title: string = 'Nueva conversación') {
-    const newChat: ChatSession = {
-      id: crypto.randomUUID(),
-      title,
-      messages: [],
+  async createNewChat(title?: string): Promise<string> {
+    const newDocRef = doc(this.chatsCollection);
+    const now = Timestamp.now();
+    const newChat = {
+      title: title || 'Nueva conversación',
       folderId: null,
-      createdAt: new Date(),
+      messages: [],
+      createdAt: now,
+      updatedAt: now,
     };
-    this.chats.update((prev) => [newChat, ...prev]);
-    this.activeChatId.set(newChat.id);
+
+    await setDoc(newDocRef, newChat);
+    this.activeChatId.set(newDocRef.id);
+    return newDocRef.id;
   }
 
-  createFolder(name: string, color: string) {
-    const newFolder: Folder = {
-      id: crypto.randomUUID(),
-      name,
-      color,
+  async createFolder(name: string, color?: string): Promise<string> {
+    const newDocRef = doc(this.foldersCollection);
+    const newFolder = {
+      name: name || 'Nueva Carpeta',
+      color: color || '#1a73e8',
     };
-    this.folders.update((prev) => [...prev, newFolder]);
+
+    await setDoc(newDocRef, newFolder);
+    return newDocRef.id;
   }
 
-  moveChatToFolder(chatId: string, folderId: string | null) {
-    this.chats.update((prev) => prev.map((c) => (c.id === chatId ? { ...c, folderId } : c)));
+  async addMessageToActiveChat(message: Message) {
+    const chatId = this.activeChatId();
+    const currentChat = this.activeChat();
+
+    if (!chatId || !currentChat) return;
+
+    const updatedMessages = [...currentChat.messages, message];
+
+    const chatDocRef = doc(db, 'chats', chatId);
+    await updateDoc(chatDocRef, {
+      messages: updatedMessages,
+      updatedAt: Timestamp.now(),
+    });
   }
 
-  renameChat(chatId: string, newTitle: string) {
-    this.chats.update((prev) => prev.map((c) => (c.id === chatId ? { ...c, title: newTitle } : c)));
+  async renameChat(chatId: string, newTitle: string) {
+    const chatDocRef = doc(db, 'chats', chatId);
+    await updateDoc(chatDocRef, {
+      title: newTitle,
+      updatedAt: Timestamp.now(),
+    });
   }
 
-  addMessageToActiveChat(message: { role: 'user' | 'model'; text: string }) {
-    const activeId = this.activeChatId();
-    if (!activeId) return;
-
-    this.chats.update((prev) =>
-      prev.map((c) => (c.id === activeId ? { ...c, messages: [...c.messages, message] } : c)),
-    );
+  async moveChatToFolder(chatId: string, folderId: string | null) {
+    const chatDocRef = doc(db, 'chats', chatId);
+    await updateDoc(chatDocRef, {
+      folderId: folderId,
+      updatedAt: Timestamp.now(),
+    });
   }
 
-  // Elimina un chat específico (esté o no en una carpeta)
-deleteChat(chatId: string, event?: Event) {
-  if (event) event.stopPropagation();
-  this.chats.update((prev) => prev.filter((c) => c.id !== chatId));
-  
-  if (this.activeChatId() === chatId) {
-    this.activeChatId.set(null);
+  selectChat(chatId: string) {
+    this.activeChatId.set(chatId);
   }
-}
 
-// Elimina una carpeta y deja sus chats como "Sueltos" (null)
-deleteFolder(folderId: string, event?: Event) {
-  if (event) event.stopPropagation();
-  this.folders.update((prev) => prev.filter((f) => f.id !== folderId));
-  this.chats.update((prev) =>
-    prev.map((c) => (c.folderId === folderId ? { ...c, folderId: null } : c))
-  );
-}
+  async deleteChat(chatId: string, event?: Event) {
+    if (event) {
+      event.stopPropagation();
+    }
+    await deleteDoc(doc(db, 'chats', chatId));
+    if (this.activeChatId() === chatId) {
+      const remainingChats = this.chats().filter((c) => c.id !== chatId);
+      this.activeChatId.set(remainingChats.length > 0 ? remainingChats[0].id : null);
+    }
+  }
+
+  async deleteFolder(folderId: string, event?: Event) {
+    if (event) {
+      event.stopPropagation();
+    }
+
+    const chatsInFolder = this.chats().filter((c) => c.folderId === folderId);
+    for (const chat of chatsInFolder) {
+      await this.moveChatToFolder(chat.id, null);
+    }
+
+    await deleteDoc(doc(db, 'folders', folderId));
+  }
 }
