@@ -7,26 +7,22 @@
   --accent-hover: #1557b0;
   --text-main: #1f1f1f;
   --text-muted: #5f6368;
-  --border-color: #dcdcdc; /* Borde más visible */
+  --border-color: #dcdcdc;
   --user-bubble: #e8f0fe;
   --model-bubble: #ffffff;
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.05);
 }
 
-/* Layout Principal: Contenedor general centrado y delimitado */
+/* Layout Principal */
 .layout-container {
   display: flex;
   justify-content: center;
   height: 100vh;
   width: 100vw;
-  font-family:
-    'Segoe UI',
-    system-ui,
-    -apple-system,
-    sans-serif;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   color: var(--text-main);
-  background-color: #f0f4f9; /* Fondo suave exterior */
+  background-color: #f0f4f9;
   overflow: hidden;
 }
 
@@ -35,7 +31,7 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
-  max-width: 70%; /* Ancho máximo estándar estilo ChatGPT / Gemini */
+  max-width: 70%;
   width: 100%;
   margin: 0 auto;
   background-color: var(--bg-primary);
@@ -44,7 +40,7 @@
   box-shadow: 0 0 20px rgba(0, 0, 0, 0.03);
 }
 
-/* Panel Superior de Contadores / Métricas compactas */
+/* Panel Superior de Contadores */
 .metrics-panel {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -90,9 +86,9 @@
   scroll-behavior: smooth;
 }
 
+/* Burbujas de Mensaje */
 .message-bubble {
   max-width: 85%;
-  background-color: rgb(233, 233, 226) !important;
   padding: 12px 18px;
   border-radius: 16px;
   line-height: 1.5;
@@ -107,7 +103,6 @@
   color: var(--text-muted);
 }
 
-/* Estilos de Burbujas */
 .message-bubble.user {
   align-self: flex-end;
   background-color: var(--user-bubble);
@@ -153,22 +148,59 @@
   border: 1px solid #e0e0e0;
 }
 
-.message-bubble markdown pre {
-  background-color: #f8f9fa;
-  border-radius: 10px;
-  padding: 12px;
-  overflow-x: auto;
-  margin: 8px 0;
-  border: 1px solid #e0e0e0;
-}
-
 .message-bubble markdown ul,
 .message-bubble markdown ol {
   margin: 6px 0;
   padding-left: 20px;
 }
 
-/* Área de Entrada (Input Area) Fija abajo */
+/* Estilos para Bloques de Código de Prism.js */
+.message-bubble markdown pre[class*="language-"] {
+  position: relative;
+  background-color: #1e1e1e;
+  border-radius: 8px;
+  padding: 2.5rem 1rem 1rem 1rem;
+  margin: 10px 0;
+  overflow-x: auto;
+  border: 1px solid #333333;
+}
+
+/* Barra de acciones al pie del mensaje de Gemini */
+.message-actions {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #f0f0f0;
+}
+
+.btn-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid #dadce0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-action:hover {
+  background-color: #f1f3f4;
+  color: var(--text-main);
+  border-color: #c6c6c6;
+}
+
+.btn-action:active {
+  background-color: #e8eaed;
+}
+
+/* Área de Entrada */
 .input-area {
   padding: 12px 20px 16px 20px;
   background-color: var(--bg-primary);
@@ -206,7 +238,6 @@
   color: #d93025;
 }
 
-/* Contenedor del input con bordes siempre visibles */
 .input-controls {
   display: flex;
   align-items: center;
@@ -214,11 +245,9 @@
   background-color: #ffffff;
   padding: 8px 12px 8px 14px;
   border-radius: 24px;
-  border: 1.5px solid #cccccc; /* Borde siempre presente */
+  border: 1.5px solid #cccccc;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .input-controls:focus-within {
@@ -265,7 +294,6 @@ textarea::placeholder {
   color: var(--text-muted);
 }
 
-/* Botón de envío */
 .btn-send {
   display: inline-flex !important;
   align-items: center !important;
@@ -292,6 +320,16 @@ textarea::placeholder {
   background-color: #e0e0e0 !important;
   color: #888888 !important;
   cursor: not-allowed !important;
+}
+
+/* Scrollbar Personalizada */
+.messages-container::-webkit-scrollbar {
+  width: 6px;
+}
+
+.messages-container::-webkit-scrollbar-thumb {
+  background-color: #cccccc;
+  border-radius: 3px;
 }
 
 /* Animaciones */

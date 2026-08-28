@@ -3,14 +3,22 @@ import {
   provideBrowserGlobalErrorListeners,
   provideZoneChangeDetection,
 } from '@angular/core';
-import { provideMarkdown } from 'ngx-markdown';
 import { provideHttpClient } from '@angular/common/http';
+import { provideMarkdown, CLIPBOARD_OPTIONS } from 'ngx-markdown';
+import { CopyButton } from './copy-button/copy-button';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideHttpClient(),
-    provideMarkdown(),
+    provideMarkdown({
+      clipboardOptions: {
+        provide: CLIPBOARD_OPTIONS,
+        useValue: {
+          buttonComponent: CopyButton, // Texto del botón por defecto
+        },
+      },
+    }),
   ],
 };

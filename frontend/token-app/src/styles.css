@@ -1,1 +1,41 @@
-/* You can add global styles to this file, and also import other style files */
+/* Estilos Globales de la Aplicación */
+
+/* Asegura el posicionamiento para el toolbar de Prism / ngx-markdown */
+.message-bubble markdown div.code-toolbar {
+  position: relative !important;
+}
+
+/* Ubicación del contenedor/botón dentro del bloque de código */
+.message-bubble markdown div.code-toolbar .copy-to-clipboard-button,
+.message-bubble markdown div.code-toolbar app-copy-button {
+  position: absolute !important;
+  top: 8px !important;
+  right: 8px !important;
+  z-index: 10 !important;
+  display: block !important;
+}
+
+/* Estilo específico para el botón "Copiar" dentro de los cuadros de CÓDIGO (oscuro) */
+.markdown-clipboard-button,
+.message-bubble markdown pre button {
+  position: absolute !important;
+  top: 8px !important;
+  right: 8px !important;
+  background-color: #2d2d2d !important;
+  color: #ffffff !important;
+  border: 1px solid #444444 !important;
+  border-radius: 6px !important;
+  padding: 4px 10px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  z-index: 10 !important;
+}
+
+.markdown-clipboard-button:hover,
+.message-bubble markdown pre button:hover {
+  background-color: #1a73e8 !important;
+  border-color: #1a73e8 !important;
+  color: #ffffff !important;
+}

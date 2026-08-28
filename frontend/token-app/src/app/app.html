@@ -19,8 +19,8 @@
       </div>
     </div>
 
-    <!-- Contenedor del Historial del Chat Activo (con referencia para auto-scroll) -->
-    <div class="messages-container" #chatContainer>
+    <!-- Contenedor del Historial del Chat Activo -->
+    <div class="messages-container" #chatContainer (scroll)="onScroll($event)">
       @if (historyService.activeChat(); as chat) {
         @for (msg of chat.messages; track $index) {
           <div
@@ -29,7 +29,20 @@
             [class.model]="msg.role === 'model'"
           >
             <strong>{{ msg.role === 'user' ? 'Tú:' : 'Gemini:' }}</strong>
-            <markdown [data]="msg.text"></markdown>
+            <markdown [data]="msg.text" prism clipboard></markdown>
+
+            <!-- Acciones al pie del mensaje para respuestas de Gemini -->
+            @if (msg.role === 'model') {
+              <div class="message-actions">
+                <button
+                  type="button"
+                  class="btn-action"
+                  (click)="copyMessage(msg.text, $index)"
+                  [title]="copiedIndex() === $index ? '¡Copiado!' : 'Copiar respuesta completa'">
+                  {{ copiedIndex() === $index ? '✓ Copiado' : '📋 Copiar' }}
+                </button>
+              </div>
+            }
           </div>
         }
       }
@@ -38,23 +51,37 @@
       @if (isLoading() && responseText()) {
         <div class="message-bubble model streaming">
           <strong>Gemini:</strong>
-          <markdown [data]="responseText()"></markdown>
+          <markdown [data]="responseText()" prism clipboard></markdown>
+
+          <!-- Botón de copiar para la respuesta en curso -->
+          <div class="message-actions">
+            <button
+              type="button"
+              class="btn-action"
+              (click)="copyMessage(responseText(), -1)"
+              [title]="copiedIndex() === -1 ? '¡Copiado!' : 'Copiar respuesta completa'">
+              {{ copiedIndex() === -1 ? '✓ Copiado' : '📋 Copiar' }}
+            </button>
+          </div>
         </div>
       }
     </div>
 
-    <!-- Área de entrada con soporte multimodal -->
+    <!-- Área de entrada con soporte multimodal y capturas -->
     <div class="input-area">
-      <!-- Vista previa del archivo adjunto si existe -->
+      <!-- Vista previa del archivo adjunto o imagen pegada -->
       @if (selectedFileName()) {
         <div class="file-preview">
-          <span>📄 {{ selectedFileName() }}</span>
+          @if (previewUrl()) {
+            <img [src]="previewUrl()" alt="Vista previa" class="image-thumb" />
+          } @else {
+            <span>📄 {{ selectedFileName() }}</span>
+          }
           <button type="button" class="btn-remove-file" (click)="clearFile()">✕</button>
         </div>
       }
 
       <div class="input-controls">
-        <!-- Input nativo oculto para imágenes y PDFs -->
         <input
           type="file"
           #fileInput
@@ -63,7 +90,6 @@
           style="display: none"
         />
 
-        <!-- Botón de adjuntar archivo -->
         <button
           type="button"
           class="btn-attach"
@@ -74,16 +100,16 @@
           📎
         </button>
 
-        <!-- Campo de texto para la consulta -->
+        <!-- Se añade el listener (paste)="onPaste($event)" -->
         <textarea
           [ngModel]="promptText()"
           (ngModelChange)="promptText.set($event)"
           (keyup.enter)="!$any($event).shiftKey && processPrompt()"
-          placeholder="Escribe tu consulta o adjunta una imagen/PDF..."
+          (paste)="onPaste($event)"
+          placeholder="Escribe tu consulta, pega una captura (Ctrl+V) o adjunta un archivo..."
           [disabled]="isLoading()"
         ></textarea>
 
-        <!-- Botón de envío -->
         <button class="btn-send" (click)="processPrompt()" [disabled]="isLoading()">
           {{ isLoading() ? 'Procesando...' : 'Enviar Consulta' }}
         </button>
