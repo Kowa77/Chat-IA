@@ -1,6 +1,7 @@
 export interface Message {
   role: 'user' | 'model';
   text: string;
+  imageUrl?: string;
   tokens?: { input?: number; output?: number };
 }
 

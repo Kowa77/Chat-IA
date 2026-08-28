@@ -1,52 +1,45 @@
-import { Component, signal, inject, effect, ElementRef, ViewChild } from '@angular/core';
+import { Component, ElementRef, ViewChild, signal, effect, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { MarkdownModule } from 'ngx-markdown';
 import { ChatService, ChatMessage } from './chat.service';
-import { Sidebar } from './sidebar/sidebar';
 import { ChatHistoryService } from './chat-history.service';
-import { MarkdownComponent } from 'ngx-markdown';
+import { Sidebar } from './sidebar/sidebar';
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, Sidebar, MarkdownComponent],
+  standalone: true,
+  imports: [CommonModule, FormsModule, MarkdownModule, Sidebar],
   templateUrl: './app.html',
-  styleUrl: './app.css',
+  styleUrls: ['./app.css'],
 })
-export class App {
-  private chatService = inject(ChatService);
-  public historyService = inject(ChatHistoryService);
+export class AppComponent {
+  @ViewChild('chatContainer') private chatContainer!: ElementRef;
 
+  chatService = inject(ChatService);
+  historyService = inject(ChatHistoryService);
+
+  promptText = signal<string>('');
+  responseText = signal<string>('');
+  isLoading = signal<boolean>(false);
   copiedIndex = signal<number | null>(null);
 
-  async copyMessage(text: string, index: number) {
-    try {
-      await navigator.clipboard.writeText(text);
-      this.copiedIndex.set(index);
-      setTimeout(() => this.copiedIndex.set(null), 2000);
-    } catch (err) {
-      console.error('Error al copiar:', err);
-    }
-  }
+  inputTokens = signal<number>(0);
+  outputTokens = signal<number>(0);
 
-  private userIsScrollingUp = false;
-
-  @ViewChild('chatContainer') chatContainer!: ElementRef;
-
-  promptText = signal('');
-  responseText = signal('');
-  inputTokens = signal(0);
-  outputTokens = signal(0);
-  isLoading = signal(false);
-
-  // Signals para gestionar el archivo, imagen o captura pegada
+  selectedFileName = signal<string | null>(null);
   selectedFileBase64 = signal<string | null>(null);
   selectedMimeType = signal<string | null>(null);
-  selectedFileName = signal<string | null>(null);
-  previewUrl = signal<string | null>(null); // Permite ver la vista previa en la interfaz
+  previewUrl = signal<string | null>(null);
 
   constructor() {
     effect(() => {
-      const activeChat = this.historyService.activeChat();
+      // Obtener tokens guardados desde Firestore para la conversación activa
+      const tokens = this.historyService.activeChatTokens();
+
       if (!this.isLoading()) {
+        this.inputTokens.set(tokens.input);
+        this.outputTokens.set(tokens.output);
         this.promptText.set('');
         this.responseText.set('');
         this.clearFile();
@@ -55,22 +48,6 @@ export class App {
     });
   }
 
-  scrollToBottom() {
-    if (this.userIsScrollingUp) return;
-    setTimeout(() => {
-      if (this.chatContainer?.nativeElement) {
-        this.chatContainer.nativeElement.scrollTop = this.chatContainer.nativeElement.scrollHeight;
-      }
-    }, 50);
-  }
-
-  onScroll(event: Event) {
-    const element = event.target as HTMLElement;
-    const atBottom = element.scrollHeight - element.scrollTop <= element.clientHeight + 100;
-    this.userIsScrollingUp = !atBottom;
-  }
-
-  // Intercepta la acción de pegar (Ctrl+V / Cmd+V) desde el portapapeles
   onPaste(event: ClipboardEvent) {
     const items = event.clipboardData?.items;
     if (!items) return;
@@ -79,42 +56,39 @@ export class App {
       if (items[i].type.indexOf('image') !== -1) {
         const file = items[i].getAsFile();
         if (file) {
-          this.handleFile(file, 'captura-pantalla.png');
+          this.handleFile(file, `captura_${Date.now()}.png`);
+          break;
         }
-        break;
       }
     }
   }
 
-  // Captura de archivo seleccionado con el botón tradicional
   onFileSelected(event: Event) {
     const input = event.target as HTMLInputElement;
-    if (!input.files?.length) return;
-
-    const file = input.files[0];
-    this.handleFile(file, file.name);
+    if (input.files && input.files.length > 0) {
+      const file = input.files[0];
+      this.handleFile(file, file.name);
+    }
   }
 
-  // Procesa el archivo File tanto para la vista previa local como para el Base64 que va a Gemini
   private handleFile(file: File, fileName: string) {
-    this.selectedMimeType.set(file.type);
     this.selectedFileName.set(fileName);
+    this.selectedMimeType.set(file.type);
 
     const reader = new FileReader();
     reader.onload = () => {
-      const dataUrl = reader.result as string;
-      this.previewUrl.set(dataUrl); // URL de la imagen para la etiqueta <img>
-
-      const base64String = dataUrl.split(',')[1];
-      this.selectedFileBase64.set(base64String); // Base64 puro para Gemini
+      const result = reader.result as string;
+      this.previewUrl.set(result);
+      const base64Data = result.split(',')[1];
+      this.selectedFileBase64.set(base64Data);
     };
     reader.readAsDataURL(file);
   }
 
   clearFile() {
+    this.selectedFileName.set(null);
     this.selectedFileBase64.set(null);
     this.selectedMimeType.set(null);
-    this.selectedFileName.set(null);
     this.previewUrl.set(null);
   }
 
@@ -122,6 +96,7 @@ export class App {
     const prompt = this.promptText().trim();
     const fileBase64 = this.selectedFileBase64() || undefined;
     const mimeType = this.selectedMimeType() || undefined;
+    const currentPreview = this.previewUrl() || undefined;
 
     if ((!prompt && !fileBase64) || this.isLoading()) return;
 
@@ -137,9 +112,14 @@ export class App {
     this.isLoading.set(true);
     this.responseText.set('');
 
+    let currentInputTokens = 0;
+    let currentOutputTokens = 0;
+
+    // Guardar el mensaje del usuario evitando enviar imageUrl si es undefined
     await this.historyService.addMessageToActiveChat({
       role: 'user',
-      text: userQuery || '📄 [Archivo/Imagen adjunta]',
+      text: userQuery,
+      ...(currentPreview ? { imageUrl: currentPreview } : {})
     });
 
     this.scrollToBottom();
@@ -147,7 +127,7 @@ export class App {
     const activeChat = this.historyService.activeChat();
     const messagesHistory: ChatMessage[] = activeChat
       ? activeChat.messages.map((m) => ({ role: m.role, text: m.text }))
-      : [{ role: 'user', text: userQuery || '📄 [Archivo/Imagen adjunta]' }];
+      : [{ role: 'user', text: userQuery }];
 
     this.chatService.streamChat(messagesHistory, fileBase64, mimeType).subscribe({
       next: (event) => {
@@ -155,9 +135,13 @@ export class App {
           this.responseText.update((prev) => prev + event.text);
           this.scrollToBottom();
         } else if (event.type === 'input_tokens' && event.count !== undefined) {
-          this.inputTokens.set(event.count);
+          currentInputTokens = event.count;
+          const baseInput = this.historyService.activeChatTokens().input;
+          this.inputTokens.set(baseInput + currentInputTokens);
         } else if (event.type === 'usage_metadata' && event.outputTokens !== undefined) {
-          this.outputTokens.set(event.outputTokens);
+          currentOutputTokens = event.outputTokens;
+          const baseOutput = this.historyService.activeChatTokens().output;
+          this.outputTokens.set(baseOutput + currentOutputTokens);
         }
       },
       error: (err) => {
@@ -168,9 +152,14 @@ export class App {
       },
       complete: async () => {
         if (this.responseText()) {
+          // Guardar mensaje del modelo adjuntando tokens consumidos
           await this.historyService.addMessageToActiveChat({
             role: 'model',
             text: this.responseText(),
+            tokens: {
+              input: currentInputTokens,
+              output: currentOutputTokens,
+            },
           });
         }
 
@@ -180,5 +169,21 @@ export class App {
         this.scrollToBottom();
       },
     });
+  }
+
+  copyMessage(text: string, index: number) {
+    navigator.clipboard.writeText(text).then(() => {
+      this.copiedIndex.set(index);
+      setTimeout(() => this.copiedIndex.set(null), 2000);
+    });
+  }
+
+  private scrollToBottom(): void {
+    setTimeout(() => {
+      if (this.chatContainer) {
+        this.chatContainer.nativeElement.scrollTop =
+          this.chatContainer.nativeElement.scrollHeight;
+      }
+    }, 100);
   }
 }

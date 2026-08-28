@@ -20,7 +20,7 @@
     </div>
 
     <!-- Contenedor del Historial del Chat Activo -->
-    <div class="messages-container" #chatContainer (scroll)="onScroll($event)">
+    <div class="messages-container" #chatContainer>
       @if (historyService.activeChat(); as chat) {
         @for (msg of chat.messages; track $index) {
           <div
@@ -29,7 +29,17 @@
             [class.model]="msg.role === 'model'"
           >
             <strong>{{ msg.role === 'user' ? 'Tú:' : 'Gemini:' }}</strong>
-            <markdown [data]="msg.text" prism clipboard></markdown>
+
+            <!-- Vista de imagen adjunta/pegada guardada en la conversación -->
+            @if (msg.imageUrl) {
+              <div class="message-image-container">
+                <img [src]="msg.imageUrl" alt="Imagen adjunta" class="chat-message-image" />
+              </div>
+            }
+
+            @if (msg.text) {
+              <markdown [data]="msg.text" prism clipboard></markdown>
+            }
 
             <!-- Acciones al pie del mensaje para respuestas de Gemini -->
             @if (msg.role === 'model') {
@@ -67,9 +77,9 @@
       }
     </div>
 
-    <!-- Área de entrada con soporte multimodal y capturas -->
+    <!-- Área de entrada con soporte multimodal -->
     <div class="input-area">
-      <!-- Vista previa del archivo adjunto o imagen pegada -->
+      <!-- Previsualización de archivos cargados -->
       @if (selectedFileName()) {
         <div class="file-preview">
           @if (previewUrl()) {
@@ -100,7 +110,6 @@
           📎
         </button>
 
-        <!-- Se añade el listener (paste)="onPaste($event)" -->
         <textarea
           [ngModel]="promptText()"
           (ngModelChange)="promptText.set($event)"

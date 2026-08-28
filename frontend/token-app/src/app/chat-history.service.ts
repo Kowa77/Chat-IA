@@ -15,6 +15,7 @@ import {
 export interface Message {
   role: 'user' | 'model';
   text: string;
+  imageUrl?: string;
   tokens?: { input?: number; output?: number };
 }
 
@@ -43,6 +44,23 @@ export class ChatHistoryService {
 
   activeChat = computed(() => {
     return this.chats().find((c) => c.id === this.activeChatId()) || null;
+  });
+
+  // Signal computado para obtener los tokens acumulados del chat activo
+  activeChatTokens = computed(() => {
+    const chat = this.activeChat();
+    if (!chat || !chat.messages) return { input: 0, output: 0 };
+
+    return chat.messages.reduce(
+      (acc, msg) => {
+        if (msg.tokens) {
+          acc.input += msg.tokens.input || 0;
+          acc.output += msg.tokens.output || 0;
+        }
+        return acc;
+      },
+      { input: 0, output: 0 }
+    );
   });
 
   private chatsCollection = collection(db, 'chats');
@@ -118,21 +136,29 @@ export class ChatHistoryService {
     return newDocRef.id;
   }
 
-  async addMessageToActiveChat(message: Message) {
-    const chatId = this.activeChatId();
-    const currentChat = this.activeChat();
+// En chat-history.service.ts
+async addMessageToActiveChat(message: Message) {
+  const chatId = this.activeChatId();
+  const currentChat = this.activeChat();
 
-    if (!chatId || !currentChat) return;
+  if (!chatId || !currentChat) return;
 
-    const updatedMessages = [...currentChat.messages, message];
+  // Creamos un objeto limpio eliminando claves con valor 'undefined'
+  const cleanMessage: Message = {
+    role: message.role,
+    text: message.text || '',
+    ...(message.imageUrl && { imageUrl: message.imageUrl }),
+    ...(message.tokens && { tokens: message.tokens })
+  };
 
-    const chatDocRef = doc(db, 'chats', chatId);
-    await updateDoc(chatDocRef, {
-      messages: updatedMessages,
-      updatedAt: Timestamp.now(),
-    });
-  }
+  const updatedMessages = [...currentChat.messages, cleanMessage];
 
+  const chatDocRef = doc(db, 'chats', chatId);
+  await updateDoc(chatDocRef, {
+    messages: updatedMessages,
+    updatedAt: Timestamp.now(),
+  });
+}
   async renameChat(chatId: string, newTitle: string) {
     const chatDocRef = doc(db, 'chats', chatId);
     await updateDoc(chatDocRef, {
